@@ -838,7 +838,7 @@ void MonteCarlo::generate_moves(mctsNodeInfo* node) {
       stack[ply - 3].continuationHistory, stack[ply - 4].continuationHistory,
       stack[ply - 5].continuationHistory, stack[ply - 6].continuationHistory};
     Move ttMove = Move::none();
-    if (ttHit && ttData.move && pos.pseudo_legal(ttData.move) && pos.legal(ttData.move))
+    if (ttHit && ttData.move && pos.legal(ttData.move))
     {
         ttMove = ttData.move;
     }

@@ -32,9 +32,9 @@ struct Node {
 
 std::vector<Move> generate_moves(const Position& pos, PRNG& rng) {
     std::vector<Move> moves;
-    moves.reserve(MoveList<LEGAL>(pos).size());
+    moves.reserve(MoveList<ALL>(pos).size());
 
-    for (Move m : MoveList<LEGAL>(pos))
+    for (Move m : MoveList<ALL>(pos))
         moves.push_back(m);
 
     for (size_t i = moves.size(); i > 1; --i)
@@ -170,7 +170,7 @@ std::optional<double> rollout(Position& pos,
             return value_to_double(VALUE_DRAW);
         }
 
-        MoveList<LEGAL> legal(pos);
+        MoveList<ALL> legal(pos);
         if (legal.size() == 0)
         {
             Value terminal = pos.checkers() ? VALUE_MATED_IN_MAX_PLY : VALUE_DRAW;
