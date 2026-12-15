@@ -342,7 +342,6 @@ class Worker {
     bool iterative_deepening();
     void run_monte_carlo();
 
-    void do_move(Position& pos, const Move move, StateInfo& st, Stack* const ss);
     void do_move(Position&    pos,
                  const Move   move,
                  StateInfo&   st,
