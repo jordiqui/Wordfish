@@ -467,8 +467,10 @@ bool Search::Worker::iterative_deepening() {
             alpha     = std::max(avg - delta, -VALUE_INFINITE);
             beta      = std::min(avg + delta, VALUE_INFINITE);
 
-            seekMate = rootMoves[pvIdx].previousScore != -VALUE_INFINITE
-                    && std::abs(rootMoves[pvIdx].previousScore) >= seekMateThreshold;
+            seekMate = tbConfig.rootInTB
+                       ? is_decisive(rootMoves[pvIdx].tbScore)
+                       : rootMoves[pvIdx].previousScore != -VALUE_INFINITE
+                           && std::abs(rootMoves[pvIdx].previousScore) >= seekMateThreshold;
 
             // Start with a small aspiration window and, in the case of a fail
             // high/low, enlarge the window progressively.
