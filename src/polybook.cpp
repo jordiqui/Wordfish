@@ -306,7 +306,7 @@ uint16_t PolyBook::sf_move_to_pg_move(const Position& pos, Move move) {
     if (move == Move::none())
         return 0;
 
-    for (const auto& legal : MoveList<LEGAL>(pos))
+    for (const auto& legal : MoveList<ALL>(pos))
     {
         if (legal == move)
         {
@@ -618,7 +618,7 @@ Move PolyBook::pg_move_to_sf_move(const Position& pos, unsigned short pg_move) {
         move = Move::make<PROMOTION>(move.from_sq(), move.to_sq(), PieceType(pt + 1));
 
     // Add 'special move' flags and verify it is legal
-    for (const auto& m : MoveList<LEGAL>(pos))
+    for (const auto& m : MoveList<ALL>(pos))
     {
         if (move.raw()
             == (m.raw() & (~(3 << 14))))  //  compare with MoveType (bit 14-15)  masked out
