@@ -14,7 +14,7 @@ on:
 jobs:
   Prerelease:
     if: github.repository == 'official-stockfish/Stockfish' && (github.ref == 'refs/heads/master' || (startsWith(github.ref_name, 'sf_') && github.ref_type == 'tag'))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     permissions:
       contents: write # For deleting/creating a prerelease
     steps:
@@ -64,7 +64,7 @@ jobs:
           prerelease: true
 
   Matrix:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       arm_matrix: ${{ steps.set-arm-matrix.outputs.arm_matrix }}
