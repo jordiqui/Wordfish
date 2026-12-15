@@ -303,7 +303,6 @@ class MonteCarlo {
     mctsNodeInfo *nodesBuffer[MAX_PLY + 10]{}, **nodes  = nodesBuffer + 7;
     Edge *        edgesBuffer[MAX_PLY + 10]{}, **edges  = edgesBuffer + 7;
     Search::Stack stackBuffer[MAX_PLY + 17]{}, *stack   = stackBuffer + 7;
-    StateInfo     statesBuffer[MAX_PLY + 10]{}, *states = statesBuffer + 7;
 };
 }  // namespace Brainlearn
 }  // namespace Stockfish

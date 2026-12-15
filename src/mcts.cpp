@@ -1,7 +1,6 @@
 #include "mcts.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -138,8 +137,6 @@ Budget compute_budget(const OptionsMap& options,
 
 std::optional<double> rollout(Position& pos,
                               PRNG& rng,
-                              std::array<StateInfo, MAX_PLY>& stateStack,
-                              int depthOffset,
                               int maxDepth,
                               const Budget& budget,
                               std::uint64_t& nodesVisited,
@@ -181,8 +178,7 @@ std::optional<double> rollout(Position& pos,
 
         const size_t index = size_t(rng.rand<std::uint32_t>()) % legal.size();
         const Move   move  = *(legal.begin() + index);
-        StateInfo& st   = stateStack[depthOffset + depth];
-        pos.do_move(move, st);
+        pos.do_move(move);
         ++nodesVisited;
         played.push_back(move);
     }
@@ -249,8 +245,6 @@ Result analyze(Position&                 rootPos,
     if (root.terminal)
         root.terminalValue = terminal_evaluation(pos);
 
-    std::array<StateInfo, MAX_PLY> stateStack{};
-
     const int exploreSetting = options.count("MCTS Explore") ? int(options["MCTS Explore"]) : 35;
     const double explorationBase = 1.41421356237;
     const double exploration     = (std::max(1, exploreSetting) / 35.0) * explorationBase;
@@ -292,8 +286,7 @@ Result analyze(Position&                 rootPos,
                 const Move move = node->unexpandedMoves.back();
                 node->unexpandedMoves.pop_back();
 
-                StateInfo& st = stateStack[depth];
-                current.do_move(move, st);
+                current.do_move(move);
                 ++nodesVisited;
                 moveStack.push_back(move);
                 depth++;
@@ -338,8 +331,7 @@ Result analyze(Position&                 rootPos,
             if (!bestChild)
                 break;
 
-            StateInfo& st = stateStack[depth];
-            current.do_move(bestChild->move, st);
+            current.do_move(bestChild->move);
             ++nodesVisited;
             moveStack.push_back(bestChild->move);
             depth++;
@@ -356,8 +348,6 @@ Result analyze(Position&                 rootPos,
         {
             std::optional<double> rolloutEval = rollout(current,
                                                         rng,
-                                                        stateStack,
-                                                        depth,
                                                         rolloutDepth - depth,
                                                         budget,
                                                         nodesVisited,
