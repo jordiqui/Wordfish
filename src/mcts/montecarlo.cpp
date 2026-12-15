@@ -363,8 +363,7 @@ void MonteCarlo::create_root(Search::Worker* worker) {
 
     const std::string fen = pos.fen();
     const bool        isChess960 = pos.is_chess960();
-    worker->root_state()           = StateInfo();
-    pos.set(fen, isChess960, &worker->root_state());
+    pos.set(fen, isChess960);
 
     // Initialize variables
     ply            = 1;
@@ -781,7 +780,7 @@ void MonteCarlo::do_move(const Move m) {
     stack[ply].continuationCorrectionHistory =
       &thisThread->continuationCorrectionHistory[pos.moved_piece(m)][m.to_sq()];
 
-    pos.do_move(m, states[ply]);
+    pos.do_move(m);
     prefetch(tt.get_cluster(pos.key()));
 
     ply++;
