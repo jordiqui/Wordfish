@@ -714,7 +714,7 @@ int PolyBook::get_key_data() {
 bool PolyBook::check_draw(Position& pos, Move m) {
     StateInfo st;
 
-    pos.do_move(m, st, nullptr);
+    pos.do_move(m, st);
     bool draw = pos.is_draw(pos.game_ply());
     pos.undo_move(m);
 
