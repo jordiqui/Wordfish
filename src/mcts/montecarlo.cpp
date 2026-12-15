@@ -782,7 +782,7 @@ void MonteCarlo::do_move(const Move m) {
       &thisThread->continuationCorrectionHistory[pos.moved_piece(m)][m.to_sq()];
 
     pos.do_move(m, states[ply]);
-    prefetch(tt.first_entry(pos.key()));
+    prefetch(tt.get_cluster(pos.key()));
 
     ply++;
     if (ply > maximumPly)
