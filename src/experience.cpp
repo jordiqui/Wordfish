@@ -110,10 +110,69 @@ std::optional<std::string> decompress_gzip(const std::string& input) {
     return output;
 }
 
+// Preserve the pre-2026-11-20 Position::key() used by experience format v1.
+// These constants and the rule50 adjustment must not follow the search hash.
+struct LegacyPositionKeys {
+    Key psq[PIECE_NB][SQUARE_NB];
+    Key enpassant[FILE_NB];
+    Key castling[CASTLING_RIGHT_NB];
+    Key side;
+};
+
+constexpr LegacyPositionKeys generate_legacy_position_keys() {
+    LegacyPositionKeys k{};
+    u64 s = 1070372;
+    auto next = [&s] {
+        s ^= s >> 12;
+        s ^= (s << 25) & 0xFFFFFFFFFFFFFFFFULL;
+        s ^= s >> 27;
+        return Key((s * 2685821657736338717ULL) & 0xFFFFFFFFFFFFFFFFULL);
+    };
+    for (Piece pc : {W_PAWN, W_KNIGHT, W_BISHOP, W_ROOK, W_QUEEN, W_KING, B_PAWN, B_KNIGHT,
+                     B_BISHOP, B_ROOK, B_QUEEN, B_KING})
+        for (Square sq = SQ_A1; sq <= SQ_H8; ++sq)
+            k.psq[pc][sq] = next();
+    for (Square sq = SQ_A8; sq <= SQ_H8; ++sq)
+        k.psq[W_PAWN][sq] = Key(0);
+    for (Square sq = SQ_A1; sq <= SQ_H1; ++sq)
+        k.psq[B_PAWN][sq] = Key(0);
+    for (auto& e : k.enpassant)
+        e = next();
+    for (auto& c : k.castling)
+        c = next();
+    k.side = next();
+    return k;
+}
+
+constexpr auto LegacyKeys = generate_legacy_position_keys();
+
+Key legacy_position_key(const Position& pos) {
+    Key key = 0;
+    for (Bitboard b = pos.pieces(); b;)
+    {
+        Square sq = pop_lsb(b);
+        key ^= LegacyKeys.psq[pos.piece_on(sq)][sq];
+    }
+    if (pos.ep_square() != SQ_NONE)
+        key ^= LegacyKeys.enpassant[file_of(pos.ep_square())];
+    if (pos.side_to_move() == BLACK)
+        key ^= LegacyKeys.side;
+
+    int rights = 0;
+    for (CastlingRights cr : {WHITE_OO, WHITE_OOO, BLACK_OO, BLACK_OOO})
+        if (pos.can_castle(cr))
+            rights |= cr;
+    key ^= LegacyKeys.castling[rights];
+
+    if (pos.rule50_count() >= 14)
+        key ^= make_key((pos.rule50_count() - 14) / 8);
+    return key;
+}
+
 std::uint64_t compute_key(const Position& pos) {
     using namespace Experience::Zobrist;
 
-    std::uint64_t key = pos.key();
+    std::uint64_t key = legacy_position_key(pos);
     key               = combine(key, std::uint64_t(pos.side_to_move()));
     key               = combine(key, std::uint64_t(pos.game_ply()));
     key               = combine(key, std::uint64_t(pos.rule50_count()));
