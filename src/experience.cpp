@@ -718,7 +718,7 @@ void on_search_complete(const Position& pos,
     if (bestScore == VALUE_INFINITE || bestScore == -VALUE_INFINITE)
         return;
 
-    if (rootMoves.front().scoreLowerbound || rootMoves.front().scoreUpperbound)
+    if (rootMoves.front().is_inexact())
         return;
     if (searchedDepth < settings.bookMinDepth)
         return;
