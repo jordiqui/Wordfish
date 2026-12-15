@@ -1,6 +1,12 @@
 # Files from build
 **/*.o
 **/*.s
+src/**/.*.o.cmd
+src/**/.*.o.cmd.tmp
+src/.stockfish*.cmd
+src/.stockfish*.cmd.tmp
+src/.Wordfish*.cmd
+src/.Wordfish*.cmd.tmp
 src/.depend
 
 # Built binary
