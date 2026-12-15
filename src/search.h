@@ -376,7 +376,6 @@ class Worker {
     RelaxedAtomic<u64> nodes, tbHits, bestMoveChanges;
     int                selDepth, nmpMinPly;
 
-    Value optimism[COLOR_NB];
     Value contemptValue = VALUE_ZERO;
     int   kingSafetySetting = 100;
 
