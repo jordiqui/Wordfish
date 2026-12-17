@@ -61,15 +61,16 @@ endif
 
 ### Executable name
 include version.mk
-RELEASE_TAG ?= 5.20-040826
-BUILD_ARCH_SUFFIX = $(if $(ARCH),-$(ARCH),)
+RELEASE_TAG ?= $(patsubst Wordfish-%,%,$(ENGINE_NAME))
+BASE_ID = Wordfish-$(RELEASE_TAG)
 ifeq ($(target_windows),yes)
-	EXE = Wordfish-$(RELEASE_TAG)$(BUILD_ARCH_SUFFIX).exe
+	EXESUF = .exe
 else ifneq (,$(findstring wasm,$(ARCH)))
-	EXE = Wordfish-$(RELEASE_TAG)$(BUILD_ARCH_SUFFIX).js
+	EXESUF = .js
 else
-	EXE = Wordfish-$(RELEASE_TAG)$(BUILD_ARCH_SUFFIX)
+	EXESUF =
 endif
+EXE = $(BASE_ID)-$(ARCH_TAG)$(EXESUF)
 
 ### Installation dir definitions
 PREFIX = /usr/local
@@ -159,6 +160,27 @@ endif
 ifeq ($(ARCH), native)
    override ARCH := $(shell "$(SHELL)" ../scripts/get_native_properties.sh | cut -d " " -f 1)
 endif
+
+# Public architecture tag shared by the executable and UCI identity.
+# A universal build keeps this identity regardless of its selected CPU slice.
+ARCH_TAG = $(ARCH)
+ifeq ($(ARCH),x86-64-sse41-popcnt)
+   ARCH_TAG = sse41popcnt
+else ifeq ($(ARCH),x86-64-avx2)
+   ARCH_TAG = avx2
+else ifeq ($(ARCH),x86-64-bmi2)
+   ARCH_TAG = bmi2
+else ifeq ($(ARCH),x86-64-avx512)
+   ARCH_TAG = avx512
+else ifeq ($(ARCH),x86-64-avx512icl)
+   ARCH_TAG = avx512icl
+else ifneq (,$(filter $(ARCH),x86-64-universal arm64-universal riscv64-universal))
+   ARCH_TAG = universal
+endif
+
+# The Apple-silicon component of macos-lipo is built as a normal executable,
+# but its public identity must also be universal.
+PUBLIC_ARCH_TAG ?= $(ARCH_TAG)
 
 # explicitly check for the list of supported architectures (as listed with make help),
 # the user can override with `make ARCH=x86-64-avx512icl SUPPORTED_ARCH=true`
@@ -916,7 +938,8 @@ COMPILER_DATE := $(if $(GIT_DATE),,$(shell date +%Y%m%d 2>/dev/null))
 
 ### 3.8.2 Try to include architecture
 ifneq ($(ARCH), )
-	CXXFLAGS += -DARCH=$(ARCH)
+	CXXFLAGS += -DARCH=$(ARCH) -DENGINE_NAME=\"$(BASE_ID)\" \
+	            -DENGINE_ARCH_TAG=\"$(PUBLIC_ARCH_TAG)\"
 endif
 
 ### 3.9 Link Time Optimization
@@ -1114,25 +1137,27 @@ macos-lipo:
 	@echo ""
 	@echo "Step 1/4. Building x86-64 slice (network shared from Apple-silicon slice) ..."
 	CXXFLAGS="-arch x86_64" $(MAKE) build ARCH=x86-64-universal COMP=$(COMP) MACOS_X86_SLICE=1
-	mv $(EXE) $(EXE)-x86_64
+	mv $(BASE_ID)-universal $(BASE_ID)-universal-x86_64
 	@echo ""
 	@echo "Step 2/4. Building Apple silicon slice ..."
-	$(MAKE) profile-build ARCH=apple-silicon COMP=$(COMP)
-	mv $(EXE) $(EXE)-arm64
+	$(MAKE) profile-build ARCH=apple-silicon COMP=$(COMP) PUBLIC_ARCH_TAG=universal
+	mv $(BASE_ID)-apple-silicon $(BASE_ID)-universal-arm64
 	@echo ""
 	@echo "Step 3/4. Combining slices and locating the embedded network ..."
-	lipo -create $(EXE)-x86_64 $(EXE)-arm64 -output $(EXE)
-	"$(SHELL)" universal/patch_x86_slice.sh $(EXE) $(EXE)-x86_64 $(NNUE_NET)
+	lipo -create $(BASE_ID)-universal-x86_64 $(BASE_ID)-universal-arm64 -output $(BASE_ID)-universal
+	"$(SHELL)" universal/patch_x86_slice.sh $(BASE_ID)-universal $(BASE_ID)-universal-x86_64 $(NNUE_NET)
 	@echo ""
 	@echo "Step 4/4. Re-combining slices with the patched x86-64 slice ..."
-	lipo -create $(EXE)-x86_64 $(EXE)-arm64 -output $(EXE)
-	@rm -f $(EXE)-x86_64 $(EXE)-arm64
-	@echo "Universal macOS binary built: $(EXE)"
+	lipo -create $(BASE_ID)-universal-x86_64 $(BASE_ID)-universal-arm64 -output $(BASE_ID)-universal
+	@rm -f $(BASE_ID)-universal-x86_64 $(BASE_ID)-universal-arm64
+	@echo "Universal macOS binary built: $(BASE_ID)-universal"
+
+LTO_OBJ = $(if $(EXESUF),$(patsubst %$(EXESUF),%,$(EXE)),$(EXE))$(LTO_OBJ_SUFFIX)
 
 ifeq ($(TARGET_KERNEL),Darwin)
 # Apple uses ld64 which doesn't have --save-temps
   LTO_OBJ_SUFFIX := .lto.o
-  SAVE_TEMPS := -Wl,-object_path_lto,stockfish.lto.o
+  SAVE_TEMPS = -Wl,-object_path_lto,$(LTO_OBJ)
 else ifeq ($(comp), clang)
   LTO_OBJ_SUFFIX := .lto.o
   ifeq ($(target_windows),yes)
@@ -1140,7 +1165,7 @@ else ifeq ($(comp), clang)
     use_lto_emit_asm := yes
   else
     # Both LLD and LLVMgold can write the linked LTO object directly.
-    SAVE_TEMPS := -Wl,-plugin-opt=obj-path=$(basename $(EXE))$(LTO_OBJ_SUFFIX)
+    SAVE_TEMPS = -Wl,-plugin-opt=obj-path=$(LTO_OBJ)
   endif
 else
   LTO_OBJ_SUFFIX := .ltrans0.ltrans.o
@@ -1164,7 +1189,7 @@ universal-object-pgo: objclean profileclean universalclean
 	@echo ""
 	@echo "Step 3/4. Building optimized object files ..."
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) objclean
-	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) ENV_LDFLAGS='$(SAVE_TEMPS) $(NNUE_EMBED_OBJ)' $(profile_use)
+	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) ENV_LDFLAGS='$(SAVE_TEMPS) $(NNUE_EMBED_OBJ) -lz' $(profile_use)
 	@echo ""
 ifeq ($(use_lto_emit_asm),yes)
 	@echo "Step 4/4. Renaming ctors and extracting LTO-optimized relocatable object ..."
@@ -1174,16 +1199,16 @@ ifeq ($(use_lto_emit_asm),yes)
 	$(CXX) -c renamed.s -o stockfish.o $(ASM_FLAGS)
 else
 	@echo "Step 4/4. Extracting LTO-optimized relocatable object ..."
-	cp "$(basename $(EXE))$(LTO_OBJ_SUFFIX)" stockfish.o
+	cp "$(LTO_OBJ)" stockfish.o
 endif
 
 universal-object-nopgo: objclean universalclean
-	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) ENV_LDFLAGS='$(SAVE_TEMPS) $(NNUE_EMBED_OBJ)' all
+	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) ENV_LDFLAGS='$(SAVE_TEMPS) $(NNUE_EMBED_OBJ) -lz' all
 ifeq ($(use_lto_emit_asm),yes)
 	awk -v MODNAME=$(MODNAME) -f ../../universal/rewrite_asm_sections.awk *.lto.s > renamed.s
 	$(CXX) -c renamed.s -o stockfish.o $(ASM_FLAGS)
 else
-	cp "$(basename $(EXE))$(LTO_OBJ_SUFFIX)" stockfish.o
+	cp "$(LTO_OBJ)" stockfish.o
 endif
 
 strip:
@@ -1200,7 +1225,7 @@ clean: objclean profileclean universalclean
 
 # clean binaries and objects
 objclean:
-	@rm -f stockfish stockfish.exe \
+	@rm -f stockfish stockfish.exe $(EXE) $(BASE_ID)-universal$(EXESUF) $(LTO_OBJ) \
 	  $(foreach ext,cmd cmd.tmp,$(addsuffix .$(ext),.stockfish .stockfish.exe .stockfish.js .Wordfish-*)) \
 	  $(foreach ext,cmd cmd.tmp,$(addprefix $(TEMP_DIR)/.,$(addsuffix .$(ext),$(OBJS) stockfish stockfish.exe stockfish.js Wordfish-*))) \
 	  $(foreach dir,. syzygy nnue nnue/features,$(addprefix $(dir)/,*.o .*.o.cmd .*.o.cmd.tmp))
@@ -1399,7 +1424,7 @@ $(EXE): $(OBJS) $$(call check_force,$$(call cmd_record,$$(link_cmd)))
   endif
   ifeq ($(comp):$(filter true,$(UNIVERSAL_SLICE)),mingw:)
 # Move scratch only after linking; universal slices still consume the saved LTO object.
-	@for artifact in $(call link_scratch,$(basename $@)); do \
+	@for artifact in $(call link_scratch,$(if $(EXESUF),$(patsubst %$(EXESUF),%,$@),$@)); do \
 	  if [ -f "$$artifact" ]; then mv -f "$$artifact" "$(TEMP_DIR)/" || exit 1; fi; \
 	done
   endif
@@ -1485,7 +1510,7 @@ icx-profile-use:
 ifeq ($(UNIVERSAL_BUILD),true)
 
 # Top-level tracked items in src/ (directories and files)
-TRACKED_TOP := $(sort $(foreach f,$(SRCS) $(HEADERS) Makefile incbin,$(firstword $(subst /, ,$(f)))))
+TRACKED_TOP := $(sort $(foreach f,$(SRCS) $(HEADERS) Makefile version.mk incbin,$(firstword $(subst /, ,$(f)))))
 
 UNIVERSAL_FINAL_FLAGS := -fno-exceptions -Os \
 			 -Wno-c++26-extensions -Wno-c23-extensions # suppress #embed warnings
@@ -1612,7 +1637,7 @@ else
 endif
 
 slice_build = $(slice_cmd) && $(slice_postprocess)
-$(TEMP_DIR)/%/stockfish.o: $(TEMP_DIR)/%/.setup $(NNUE_EMBED_OBJ) $(NET_SENTINEL) Makefile $$(call check_force,$$(call cmd_record,$$(slice_build),$$(slice_inputs)))
+$(TEMP_DIR)/%/stockfish.o: $(TEMP_DIR)/%/.setup $(NNUE_EMBED_OBJ) $(NET_SENTINEL) Makefile version.h version.mk $$(call check_force,$$(call cmd_record,$$(slice_build),$$(slice_inputs)))
 ifeq (,$(make_inspection))
 	+@$(call build_and_record,$(slice_build),$(slice_inputs))
 else
@@ -1620,7 +1645,7 @@ else
 	$(slice_postprocess)
 endif
 
-universal_link_cmd = $(CXX) -o $@ $(UNIVERSAL_ENTRY_OBJ) $(NNUE_EMBED_OBJ) $(ARCH_OBJS) $(UNIVERSAL_FINAL_FLAGS) $(EXTRALDFLAGS)
+universal_link_cmd = $(CXX) -o $@ $(UNIVERSAL_ENTRY_OBJ) $(NNUE_EMBED_OBJ) $(ARCH_OBJS) $(UNIVERSAL_FINAL_FLAGS) $(EXTRALDFLAGS) -lz
 $(UNIVERSAL_EXE): $(UNIVERSAL_ENTRY_OBJ) $(NNUE_EMBED_OBJ) $(ARCH_OBJS) $$(call check_force,$$(call cmd_record,$$(universal_link_cmd)))
 	@$(call build_and_record,$(universal_link_cmd)) && echo "Universal binary built: $@"
 
