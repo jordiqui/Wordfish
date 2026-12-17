@@ -30,6 +30,7 @@
 
 namespace Stockfish::Eval::NNUE::Features {
 
+#ifndef USE_AVX512ICL
 static constexpr IndexType make_pawn_id(Color color, Square square) {
     assert(square >= SQ_A2 && square <= SQ_H7);
     return 48 * int(color) + square - SQ_A2;
@@ -41,7 +42,7 @@ static constexpr IndexType pp_idx(IndexType a, IndexType b) {
     return hi * (hi - 1) / 2 + lo + PP_3Wide::IndexBase;
 }
 
-#ifdef USE_AVX512ICL
+#else
 static inline __m256i pp_idx_epi16(__m256i a, __m256i b) {
     const __m256i hi   = _mm256_max_epu16(a, b);
     const __m256i lo   = _mm256_min_epu16(a, b);
