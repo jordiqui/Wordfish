@@ -46,7 +46,7 @@ jobs:
 
       - name: Copy files
         run: |
-          mv "${{ matrix.config.simple_name }} ${{ matrix.binaries }}" stockfish-workflow
+          mv "$NAME $BINARY" stockfish-workflow
           cd stockfish-workflow
           cp -r src ../stockfish/
           cp -r scripts ../stockfish/
